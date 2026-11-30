@@ -3,7 +3,7 @@ Browsers keep CSS and JS for hours, so a changed file needs a new address to be 
 Run from the repo root before every commit that changes a shared file: python3 tools/stamp.py"""
 import hashlib, pathlib, re
 SITE = pathlib.Path(__file__).resolve().parent.parent / "site"
-FILES = ["de-reveal.css", "de-motion.js", "support.js"] + [str(p.relative_to(SITE)) for p in SITE.glob("_ds/*/styles.css")] + [str(p.relative_to(SITE)) for p in SITE.glob("_ds/*/_ds_bundle.js")]
+FILES = ["de-site.css", "de-site.js", "de-reveal.css", "de-motion.js", "support.js"] + [str(p.relative_to(SITE)) for p in SITE.glob("_ds/*/styles.css")] + [str(p.relative_to(SITE)) for p in SITE.glob("_ds/*/_ds_bundle.js")]
 tags = {f: hashlib.sha256((SITE / f).read_bytes()).hexdigest()[:8] for f in FILES}
 changed = 0
 for page in SITE.glob("*.html"):
