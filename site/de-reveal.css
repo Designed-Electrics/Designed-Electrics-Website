@@ -1,4 +1,4 @@
-/* Designed Electrics — scroll reveals.
+/* Designed Electrics, scroll reveals.
    Declarative on purpose: every reveal is a CSS animation whose FINAL frame is
    the visible state, so content can never be stranded hidden by a host that
    withholds scroll events, rAF or timers. Where the browser supports

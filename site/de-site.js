@@ -49,9 +49,24 @@
     items.forEach(function (el) { io.observe(el); });
   } else { items.forEach(function (el) { el.classList.add('in'); }); }
 
-  // Call-back form: checks the required fields, then opens a filled-in email (there is no form server)
+  // Call-back form: sends to the enquiry server, which saves the lead in Jobflow and emails it to us.
+  // Same pattern as the /quote form: hidden honeypot, fill time, and a filled-in email if the server
+  // cannot be reached, so a request is never lost.
   var form = document.querySelector('[data-callback]');
   if (form) {
+    var ENQUIRY_URL = 'https://vlpwgqpphagveekajhmo.supabase.co/functions/v1/website-enquiry';
+    var formStart = Date.now();
+    var FIELD = { name: 'name', phone: 'mobile', email: 'email', suburb: 'suburb', detail: 'details' };
+    var msg = form.querySelector('.form-msg');
+    var btn = form.querySelector('[type="submit"]');
+    var btnText = btn ? btn.textContent : '';
+    var say = function (text, isError) {
+      if (!msg) return;
+      msg.textContent = text;
+      if (isError) msg.setAttribute('data-error', ''); else msg.removeAttribute('data-error');
+      msg.setAttribute('data-show', '');
+    };
+    var release = function () { if (btn) { btn.disabled = false; btn.textContent = btnText; } };
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var ok = true, first = null;
@@ -60,20 +75,57 @@
         f.setAttribute('aria-invalid', bad ? 'true' : 'false');
         if (bad) { ok = false; if (!first) first = f; }
       });
+      var em = form.elements.email;
+      if (em && em.value.trim() && !/^\S+@\S+\.\S+$/.test(em.value.trim())) { em.setAttribute('aria-invalid', 'true'); ok = false; if (!first) first = em; }
       if (!ok) { first.focus(); return; }
       var d = function (n) { var f = form.elements[n]; return f ? f.value.trim() : ''; };
-      var body = [
-        'Name: ' + d('name'),
-        'Mobile: ' + d('mobile'),
-        'Email: ' + (d('email') || '-'),
-        'Suburb or town: ' + d('suburb'),
-        'What it is about: ' + d('topic'),
-        '',
-        d('details') || ''
-      ].join('\r\n');
-      var subject = 'Call back request: ' + d('topic') + ', ' + d('suburb');
-      window.location.href = 'mailto:liam@designedelectrics.com.au?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      var msg = form.querySelector('.form-msg'); if (msg) msg.setAttribute('data-show', '');
+      var sel = form.elements.topic;
+      var topic = sel && sel.selectedIndex > 0 ? sel.options[sel.selectedIndex].text : '';
+      var code = sel ? sel.value : '';
+      var viaEmail = function () {
+        var body = [
+          'Name: ' + d('name'),
+          'Mobile: ' + d('mobile'),
+          'Email: ' + (d('email') || 'not given'),
+          'Suburb or town: ' + d('suburb'),
+          'What it is about: ' + topic,
+          '',
+          d('details') || ''
+        ].join('\r\n');
+        var subject = 'Call back request: ' + topic + ', ' + d('suburb');
+        window.location.href = 'mailto:liam@designedelectrics.com.au?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+        say('Your email app should now be open with your details. Press send. If nothing opened, call 0438 593 586 or email liam@designedelectrics.com.au.');
+        release();
+      };
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+      var payload = {
+        need: code ? [code] : [], needText: topic, property: '', timing: '',
+        detail: d('details') || ('Call back requested: ' + topic),
+        suburb: d('suburb'), name: d('name'), phone: d('mobile'), email: d('email'),
+        website: d('website'), elapsed: Date.now() - formStart, page: location.pathname
+      };
+      var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+      fetch(ENQUIRY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.json().then(function (j) { return { good: r.ok, j: j }; }).catch(function () { return { good: false, j: {} }; }); })
+        .then(function (res) {
+          if (timer) clearTimeout(timer);
+          if (res.good && res.j && res.j.ok) {
+            form.reset();
+            say('Thanks, it is with us. We will call you back on the number you gave. If it is urgent, call 0438 593 586.');
+            if (btn) btn.textContent = 'Sent';
+            return;
+          }
+          if (res.j && res.j.field) {
+            var f = form.elements[FIELD[res.j.field] || ''];
+            if (f) { f.setAttribute('aria-invalid', 'true'); f.focus(); }
+            say(res.j.error || 'Please check your details and send it again.', true);
+            release();
+            return;
+          }
+          viaEmail();
+        })
+        .catch(function () { if (timer) clearTimeout(timer); viaEmail(); });
     });
   }
 })();
